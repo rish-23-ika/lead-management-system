@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import nodemailer from "nodemailer";
 
 interface SendLeadEmailParams {
   to: string;
@@ -61,6 +62,30 @@ function escapeHtml(text: string): string {
 }
 
 export async function sendLeadEmail(params: SendLeadEmailParams): Promise<void> {
+  const gmailUser = process.env.GMAIL_USER;
+  const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
+
+  // Prefer Gmail SMTP — delivers to ANY recipient
+  if (gmailUser && gmailAppPassword) {
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: gmailUser,
+        pass: gmailAppPassword,
+      },
+    });
+
+    await transporter.sendMail({
+      from: gmailUser,
+      to: params.to,
+      subject: `Thanks for your inquiry, ${params.name}!`,
+      html: buildEmailHtml(params),
+    });
+
+    return;
+  }
+
+  // Fallback: Resend (free tier only sends to verified address)
   const resendApiKey = process.env.RESEND_API_KEY;
 
   if (resendApiKey) {
@@ -82,40 +107,7 @@ export async function sendLeadEmail(params: SendLeadEmailParams): Promise<void> 
     return;
   }
 
-  /*
-   * ALTERNATIVE: Nodemailer + Gmail SMTP
-   * Resend's free tier only allows sending to your verified email address.
-   * To send to arbitrary lead emails during development, uncomment below and
-   * install nodemailer: npm install nodemailer @types/nodemailer
-   *
-   * Required env vars: GMAIL_USER, GMAIL_APP_PASSWORD
-   *
-   * import nodemailer from "nodemailer";
-   *
-   * const gmailUser = process.env.GMAIL_USER;
-   * const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
-   *
-   * if (!gmailUser || !gmailAppPassword) {
-   *   throw new Error("No email provider configured. Set RESEND_API_KEY or GMAIL_USER + GMAIL_APP_PASSWORD.");
-   * }
-   *
-   * const transporter = nodemailer.createTransport({
-   *   service: "gmail",
-   *   auth: {
-   *     user: gmailUser,
-   *     pass: gmailAppPassword,
-   *   },
-   * });
-   *
-   * await transporter.sendMail({
-   *   from: gmailUser,
-   *   to: params.to,
-   *   subject: `Thanks for your inquiry, ${params.name}!`,
-   *   html: buildEmailHtml(params),
-   * });
-   */
-
   throw new Error(
-    "No email provider configured. Set RESEND_API_KEY (or uncomment the Nodemailer alternative in lib/email.ts)."
+    "No email provider configured. Set GMAIL_USER + GMAIL_APP_PASSWORD or RESEND_API_KEY."
   );
 }
